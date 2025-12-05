@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tinderyq</title>
+<script src="https://www.google.com/search?q=https://cdn.tailwindcss.com"></script>
+<!-- Inter Font -->
+<link href="https://www.google.com/search?q=https://fonts.googleapis.com/css2%3Ffamily%3DInter:wght%40400%3B600%3B700%26display%3Dswap" rel="stylesheet">
+<!-- Lucide Icons -->
+<script src="https://www.google.com/search?q=https://unpkg.com/lucide%40latest"></script>
+<style>
+body { font-family: 'Inter', sans-serif; background-color: #f7f7f7; }
+/* Custom styles for the Tinder-like card and swiping animation */
+.card-stack {
+perspective: 1000px;
+display: flex;
+justify-content: center;
+align-items: center;
+}
+.profile-card {
+transition: transform 0.3s ease, box-shadow 0.3s ease;
+position: absolute;
+cursor: grab;
+touch-action: none;
+user-select: none;
+width: 90vw;
+max-width: 350px;
+height: 60vh;
+max-height: 550px;
+box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
+border-radius: 12px;
+overflow: hidden;
+background-color: #fff;
+}
+.card-image {
+width: 100%;
+height: 100%;
+object-fit: cover;
+position: absolute;
+}
+.card-info {
+position: absolute;
+bottom: 0;
+left: 0;
+right: 0;
+padding: 1rem;
+color: white;
+background: linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0) 100%);
+min-height: 30%;
+}
+.swipe-button {
+transition: all 0.2s;
+box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+.swipe-button:hover {
+transform: scale(1.05);
+box-shadow: 0 6px 10px rgba(0, 0, 0, 0.15);
+}
+.like-stamp, .nope-stamp {
+position: absolute;
+top: 20px;
+left: 50%;
+transform: translateX(-50%) rotate(-20deg);
+padding: 8px 16px;
+border-radius: 8px;
+font-size: 2rem;
+font-weight: bold;
+opacity: 0;
+transition: opacity 0.2s;
+border: 5px solid;
+pointer-events: none;
+}
+.like-stamp { color: #10B981; border-color: #10B981; }
+.nope-stamp { color: #EF4444; border-color: #EF4444; }
+    /* Admin Panel specific styles */
+    .admin-panel {
+        min-height: 100vh;
+        background-color: #ffffff;
+    }
+    .profile-list-item {
+        transition: background-color 0.15s ease;
+    }
+    .profile-list-item:hover {
+        background-color: #f3f4f6;
+    }
+    .delete-btn {
+        transition: background-color 0.15s ease;
+    }
+    .delete-btn:hover {
+        background-color: #fecaca;
+    }
+    .info-card {
+        word-break: break-all;
+        padding: 8px;
+        border-radius: 8px;
+        background-color: #fffbeb;
+        border: 1px solid #fcd34d;
+        font-size: 0.8rem;
+        color: #b45309;
+        margin-top: 4px;
+    }
+</style>
+
+</head>
+<body class="min-h-screen flex flex-col">
+<!-- Loading Screen -->
+<div id="loading-screen" class="fixed inset-0 bg-gray-50 flex flex-col items-center justify-center z-50">
+    <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-pink-500"></div>
+    <p id="loading-text" class="mt-4 text-lg text-gray-600">Initializing App...</p>
+</div>
+
+<div id="app-container" class="flex-grow flex flex-col hidden">
+    <!-- Header -->
+    <header class="flex justify-between items-center p-4 bg-white border-b border-gray-200 shadow-sm sticky top-0 z-10">
+        <div class="text-xl font-bold text-pink-500">
+            <i data-lucide="sparkles" class="inline w-6 h-6 mr-1"></i> Tinderyq
+        </div>
+        <button id="admin-toggle-btn" class="text-gray-400 hover:text-pink-500 transition" onclick="toggleAdmin()">
+            <i data-lucide="settings" class="w-6 h-6"></i>
+        </button>
+    </header>
+    
+    <!-- User ID Information (For Admin Setup) -->
+    <div class="p-4 bg-yellow-100 border-b border-yellow-200" id="user-id-info">
+        <p class="text-sm font-semibold text-yellow-700">Your User ID:</p>
+        <p id="current-user-id" class="info-card font-mono"></p>
+        <p class="text-xs text-yellow-600 mt-1">🚨 **Admin Setup:** Copy this ID and paste it into the `ADMIN_USER_ID` variable in the code editor to unlock the Admin Panel.</p>
+    </div>
+
+    <!-- Main Swiping View -->
+    <main id="swipe-view" class="flex-grow flex flex-col items-center justify-center p-4">
+        <div id="card-stack" class="card-stack flex-grow w-full max-w-lg relative" style="min-height: 50vh;">
+            <!-- Profile Card Placeholder -->
+            <div id="current-card" class="profile-card flex items-center justify-center text-gray-500">
+                <span id="card-message">Loading profiles...</span>
+                <div id="like-stamp" class="like-stamp">LIKE</div>
+                <div id="nope-stamp" class="nope-stamp">NOPE</div>
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div id="action-buttons" class="mt-8 flex flex-col items-center justify-center space-y-4 w-full max-w-xs">
+            <div class="flex justify-center space-x-6 w-full">
+                <button id="nope-btn" class="swipe-button w-16 h-16 rounded-full bg-white text-red-500 flex items-center justify-center text-3xl border-4 border-red-500 shadow-lg" onclick="handleSwipe('nope')">
+                    <i data-lucide="x" class="w-8 h-8"></i>
+                </button>
+                <button id="like-btn" class="swipe-button w-16 h-16 rounded-full bg-white text-green-500 flex items-center justify-center text-3xl border-4 border-green-500 shadow-lg" onclick="handleSwipe('like')">
+                    <i data-lucide="heart" class="w-8 h-8 fill-green-500"></i>
+                </button>
+            </div>
+            
+            <!-- Restart Button (Hidden by default) -->
+            <button id="restart-swipes-btn" class="hidden w-full py-3 bg-pink-500 text-white font-bold rounded-lg hover:bg-pink-600 transition-colors" onclick="resetSwipes()">
+                <i data-lucide="rotate-ccw" class="inline w-5 h-5 mr-2"></i> Restart Swipes
+            </button>
+        </div>
+    </main>
+
+    <!-- Admin Control Panel (Hidden by default, only visible to the configured Admin ID) -->
+    <section id="admin-panel" class="admin-panel hidden p-6">
+        <h2 class="text-3xl font-bold text-pink-500 mb-6 border-b pb-2">Admin Control Panel</h2>
+        <p class="text-sm text-gray-600 mb-6">Create profiles here. Toggle back to the main view when you're ready for the prank!</p>
+
+        <!-- Profile Creation Form -->
+        <div class="bg-pink-50 border border-pink-200 p-4 rounded-xl shadow-inner mb-8">
+            <h3 class="text-xl font-semibold text-pink-700 mb-4" id="form-title">Create New Profile</h3>
+            <form id="profile-form" class="space-y-4">
+                <input type="text" id="profile-name" placeholder="Name" required class="w-full p-3 border border-pink-300 rounded-lg focus:ring-pink-500 focus:border-pink-500">
+                <input type="number" id="profile-age" placeholder="Age (e.g., 25)" required min="18" max="99" class="w-full p-3 border border-pink-300 rounded-lg focus:ring-pink-500 focus:border-pink-500">
+                
+                
+                <!-- Simple File Input Area -->
+                <div class="space-y-2">
+                    <label for="file-input" class="block text-sm font-medium text-gray-700">Profile Image</label>
+                    <div class="flex items-center space-x-3">
+                        <input type="file" id="file-input" accept="image/*" required class="block w-full text-sm text-gray-900 border border-pink-300 rounded-lg cursor-pointer bg-gray-50 p-2.5 focus:outline-none">
+                    </div>
+                    
+                    <!-- Hidden input to store Base64 data -->
+                    <input type="hidden" id="profile-image-base64" required value="">
+
+                    <div class="flex space-x-4 items-start pt-2">
+                        <div id="image-preview-container" class="w-20 h-20 bg-gray-200 rounded-lg overflow-hidden flex items-center justify-center text-xs text-gray-500 flex-shrink-0 border border-gray-300">
+                            Preview
+                        </div>
+                        <p class="text-xs text-gray-600 flex-grow pt-1" id="file-status-text">
+                            *No file selected. Keep image sizes small for best performance (max 1MB).
+                        </p>
+                    </div>
+                </div>
+
+                <textarea id="profile-bio" placeholder="Bio / Fun Fact (e.g., Loves long walks and cats)" required class="w-full p-3 border border-pink-300 rounded-lg focus:ring-pink-500 focus:border-pink-500 resize-none"></textarea>
+                <button type="submit" class="w-full py-3 bg-pink-500 text-white font-bold rounded-lg hover:bg-pink-600 transition-colors" id="submit-btn">
+                    <i data-lucide="user-plus" class="inline w-5 h-5 mr-2"></i> Save Profile
+                </button>
+            </form>
+        </div>
+
+        <!-- Current Profiles List -->
+        <div id="profiles-list-section">
+            <h3 class="text-xl font-semibold text-gray-700 mb-4">Saved Profiles (<span id="profile-count">0</span>)</h3>
+            <div id="profiles-list" class="space-y-2">
+                <!-- Profiles will be loaded here -->
+            </div>
+        </div>
+    </section>
+</div>
+
+<script type="module">
+    // --- Firebase SDK Imports ---
+    // Importing all necessary functions directly from the Firebase modules
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    // Corrected the URL for the firestore import
+    import { getFirestore, doc, addDoc, setDoc, deleteDoc, onSnapshot, collection, query, orderBy, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // --- GLOBAL CONFIGURATION ---
+    
+    /******************************************************************
+     * 🚨 🚨 🚨 CRITICAL: PASTE YOUR USER ID BELOW TO BE THE ADMIN 🚨 🚨 🚨
+     * * 1. Copy the long ID string from the "Your User ID" field at the top of the app.
+     * 2. Replace 'PASTE_YOUR_ID_HERE_TO_BE_ADMIN' with that exact string.
+     * 3. Leave the quotes around the ID!
+     ******************************************************************/
+    const ADMIN_USER_ID = "04051398643773700813"; 
+
+    // --- Global Variables (Canvas Environment) ---
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+    const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+    // --- App State ---
+    let db, auth, userId;
+    let profiles = [];
+    let currentProfileIndex = 0;
+    let isSwiping = false;
+    let isUserAdmin = false;
+    let hasUserCreatedProfile = false;
+
+    // --- DOM Elements ---
+    const cardContainer = document.getElementById('card-stack');
+    let currentCard = document.getElementById('current-card');
+    let cardMessage = document.getElementById('card-message');
+    let likeStamp = document.getElementById('like-stamp');
+    let nopeStamp = document.getElementById('nope-stamp');
+    const profilesList = document.getElementById('profiles-list');
+    const profileCount = document.getElementById('profile-count');
+    const swipeView = document.getElementById('swipe-view');
+    const adminPanel = document.getElementById('admin-panel');
+    const loadingScreen = document.getElementById('loading-screen');
+    const appContainer = document.getElementById('app-container');
+    
+    // Updated DOM Elements for File Input
+    const fileInput = document.getElementById('file-input');
+    const profileImageBase64Input = document.getElementById('profile-image-base64');
+    const imagePreviewContainer = document.getElementById('image-preview-container');
+    const fileStatusText = document.getElementById('file-status-text'); // Renamed/Updated reference
+    const restartSwipesBtn = document.getElementById('restart-swipes-btn'); // New element reference
+
+    const currentUserIdDisplay = document.getElementById('current-user-id');
+    const formTitle = document.getElementById('form-title');
+    const submitBtn = document.getElementById('submit-btn');
+    const profilesListSection = document.getElementById('profiles-list-section');
+
+
+    // --- Firebase Initialization and Auth ---
+
+    async function initFirebase() {
+        if (Object.keys(firebaseConfig).length === 0) {
+            console.error("Firebase config is missing. Using local mock data.");
+            cardMessage.textContent = "Error: Firebase config missing. Cannot save profiles.";
+            return;
+        }
+        try {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            setLogLevel('Debug');
+
+            const signIn = async () => {
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            };
+
+            await signIn();
+            onAuthStateChanged(auth, (user) => {
+                if (user) {
+                    userId = user.uid;
+                    currentUserIdDisplay.textContent = userId;
+                    isUserAdmin = userId === ADMIN_USER_ID;
+                    console.log("Firebase Auth Ready. User ID:", userId, "Is Admin:", isUserAdmin);
+                    setupListeners();
+                    loadingScreen.classList.add('hidden');
+                    appContainer.classList.remove('hidden');
+                    lucide.createIcons();
+                    updateAdminVisibility(); // Check and update visibility based on role
+                } else {
+                    console.error("User signed out or auth failed.");
+                }
+            });
+
+        } catch (error) {
+            console.error("Firebase initialization failed:", error);
+            document.getElementById('loading-text').textContent = "Initialization failed. Check console for details.";
+        }
+    }
+    
+    function updateAdminVisibility() {
+        if (isUserAdmin) {
+            document.getElementById('user-id-info').classList.add('hidden'); // Hide the setup instruction once Admin is configured
+            // Admin sees all tools
+        } else {
+            // Non-admin view restrictions
+            adminPanel.classList.add('hidden'); // Hide admin panel completely by default
+            document.getElementById('admin-toggle-btn').classList.add('hidden'); // Hide settings button
+            profilesListSection.classList.add('hidden'); // Hide the list of all profiles
+        }
+    }
+
+    // --- Firestore Real-time Data Listener ---
+
+    function setupListeners() {
+        if (!db || !userId) return;
+
+        const profilesRef = collection(db, `artifacts/${appId}/public/data/tinder_profiles`);
+        // Note: Removed orderBy to avoid requiring a custom index setup.
+        const q = query(profilesRef);
+
+        onSnapshot(q, (snapshot) => {
+            const fetchedProfiles = [];
+            snapshot.forEach(doc => {
+                fetchedProfiles.push({ id: doc.id, ...doc.data() });
+            });
+
+            // Sorting locally using JavaScript instead of Firestore query
+            profiles = fetchedProfiles.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+            
+            // Check if the current user has created a profile
+            hasUserCreatedProfile = profiles.some(p => p.creatorId === userId);
+            
+            renderProfilesList();
+            updateFormForNonAdmin(); // Update form state based on profile count/ownership
+
+            if (!isSwiping) {
+                renderCurrentCard();
+            }
+            console.log("Profiles updated:", profiles.length);
+        }, (error) => {
+            console.error("Error fetching profiles:", error);
+            cardMessage.textContent = "Error fetching profiles. See console.";
+        });
+    }
+    
+    function updateFormForNonAdmin() {
+        if (!isUserAdmin) {
+            if (hasUserCreatedProfile) {
+                formTitle.textContent = "Your Profile is Set!";
+                submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                submitBtn.disabled = true;
+                submitBtn.textContent = "Profile Already Created";
+            } else {
+                formTitle.textContent = "Create Your Own Profile";
+                submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i data-lucide="user-plus" class="inline w-5 h-5 mr-2"></i> Save Profile';
+                // Show the restricted admin panel for non-admins to create their one profile
+                adminPanel.classList.remove('hidden');
+            }
+            // Hide the profile list section for non-admins
+            profilesListSection.classList.add('hidden');
+        }
+        lucide.createIcons();
+    }
+
+    // --- Profile Management (Creation) ---
+    
+    // Handle file input change
+    fileInput.addEventListener('change', (e) => {
+        handleFiles(e.target.files);
+    });
+
+    function handleFiles(files) {
+        if (files.length === 0 || !files[0].type.startsWith('image/')) {
+            alertModal("Error", "Please select an image file.");
+            return;
+        }
+        const file = files[0];
+        
+        // Reverting file size check back to 1MB
+        if (file.size > 1024 * 1024) { // 1MB limit 
+             alertModal("Error", "Image size limit exceeded (max 1MB). Please use a smaller image.");
+             fileInput.value = ''; // Clear file input
+             return;
+        }
+
+        fileStatusText.textContent = `File selected: ${file.name}`;
+        
+        const reader = new FileReader();
+        reader.onloadend = () => {
+            const base64Data = reader.result;
+            profileImageBase64Input.value = base64Data;
+            updateImagePreview(base64Data);
+        };
+        reader.onerror = () => {
+            alertModal("Error", "Failed to read file.");
+            // Reverting warning text
+            fileStatusText.textContent = "*No file selected. Keep image sizes small for best performance (max 1MB).";
+            profileImageBase64Input.value = '';
+            updateImagePreview('');
+        }
+        reader.readAsDataURL(file);
+    }
+
+    function updateImagePreview(base64Data) {
+        if (base64Data) {
+            imagePreviewContainer.innerHTML = `
+                <img src="${base64Data}" alt="Preview" class="w-full h-full object-cover" />
+            `;
+        } else {
+            imagePreviewContainer.innerHTML = 'Preview';
+            // Reverting warning text
+            fileStatusText.textContent = "*No file selected. Keep image sizes small for best performance (max 1MB).";
+        }
+    }
+
+    document.getElementById('profile-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        // Non-admin restriction check
+        if (!isUserAdmin && hasUserCreatedProfile) {
+            alertModal("Denied", "You can only create one profile.");
+            return;
+        }
+
+        const name = document.getElementById('profile-name').value;
+        const age = parseInt(document.getElementById('profile-age').value);
+        const base64Image = profileImageBase64Input.value; // Get the Base64 data
+        const bio = document.getElementById('profile-bio').value;
+
+        if (!name || !age || !base64Image || !bio || !db) {
+            alertModal("Error", "Please fill out all fields and select an image.");
+            return;
+        }
+
+        try {
+            const profilesRef = collection(db, `artifacts/${appId}/public/data/tinder_profiles`);
+            
+            // Save the Base64 string as the imageUrl
+            await addDoc(profilesRef, {
+                name,
+                age,
+                imageUrl: base64Image, // Storing Base64 data
+                bio,
+                creatorId: userId, // CRITICAL: Assign the user ID to the profile
+                timestamp: new Date().getTime()
+            });
+
+            // Clear form
+            e.target.reset();
+            profileImageBase64Input.value = ''; // Clear the hidden input
+            updateImagePreview(''); // Clear the preview
+            alertModal("Success", `Profile for ${name} saved successfully!`);
+            
+            // If a non-admin just created their profile, switch them back to the swipe view
+            if (!isUserAdmin) {
+                toggleAdmin();
+            }
+
+        } catch (e) {
+            console.error("Error adding document: ", e);
+            alertModal("Error", "Failed to save profile. Check console for details.");
+        }
+    });
+
+    async function deleteProfile(id, profileCreatorId) {
+        if (!db) return;
+        
+        // Only the Admin (you) can delete any profile, or a user can delete their own profile
+        if (!isUserAdmin && profileCreatorId !== userId) {
+             alertModal("Denied", "You can only delete your own profile.");
+             return;
+        }
+
+        if (!confirmModal(`Are you sure you want to delete this profile?`)) return;
+
+        try {
+            const profileDocRef = doc(db, `artifacts/${appId}/public/data/tinder_profiles`, id);
+            await deleteDoc(profileDocRef);
+            alertModal("Deleted", "Profile removed.");
+        } catch (e) {
+            console.error("Error deleting document: ", e);
+            alertModal("Error", "Failed to delete profile. Check console for details.");
+        }
+    }
+
+    function renderProfilesList() {
+        profilesList.innerHTML = '';
+        profileCount.textContent = profiles.length;
+
+        if (profiles.length === 0) {
+            profilesList.innerHTML = '<p class="text-gray-500 italic">No profiles created yet. Use the form above!</p>';
+            return;
+        }
+        
+        profiles.forEach(p => {
+            const isOwner = p.creatorId === userId;
+            const showDelete = isUserAdmin || isOwner;
+            
+            // Use Base64 data directly in src
+            const item = document.createElement('div');
+            item.className = 'profile-list-item flex items-center justify-between p-3 border-b rounded-lg';
+            item.innerHTML = `
+                <div class="flex items-center space-x-3 truncate">
+                    <img src="${p.imageUrl}" alt="${p.name}" onerror="this.onerror=null;this.src='https://placehold.co/40x40/9ca3af/ffffff?text=Err';" class="w-10 h-10 rounded-full object-cover">
+                    <span class="font-medium text-gray-800 truncate">${p.name}, ${p.age}</span>
+                    <span class="text-xs ${isOwner ? 'text-green-500' : 'text-gray-400'}">(${isOwner ? 'You' : 'Other'})</span>
+                </div>
+                ${showDelete ? `<button class="delete-btn text-red-500 p-2 rounded-full" onclick="deleteProfile('${p.id}', '${p.creatorId}')">
+                    <i data-lucide="trash-2" class="w-5 h-5"></i>
+                </button>` : ''}
+            `;
+            profilesList.appendChild(item);
+        });
+        lucide.createIcons();
+    }
+
+    // --- Swiping View (Core Logic) ---
+
+    function renderCurrentCard() {
+        // Check if profiles are empty
+        if (profiles.length === 0) {
+            currentCard.innerHTML = `<span id="card-message">Create profiles in the Admin Panel!</span>
+                                      <div id="like-stamp" class="like-stamp">LIKE</div>
+                                      <div id="nope-stamp" class="nope-stamp">NOPE</div>`;
+            currentCard.style.transform = 'none';
+            currentCard.style.boxShadow = '0 4px 10px rgba(0, 0, 0, 0.1)';
+            cardMessage = document.getElementById('card-message');
+            // Hide action buttons and restart button
+            document.getElementById('action-buttons').classList.add('hidden');
+            return;
+        }
+
+        document.getElementById('action-buttons').classList.remove('hidden');
+
+        // Check if user is out of profiles to swipe
+        if (currentProfileIndex >= profiles.length) {
+            currentCard.innerHTML = `<span id="card-message">That's all the profiles! Click Restart Swipes to see them again.</span>
+                                      <div id="like-stamp" class="like-stamp">LIKE</div>
+                                      <div id="nope-stamp" class="nope-stamp">NOPE</div>`;
+            cardMessage = document.getElementById('card-message');
+            // Show restart button, hide like/nope buttons
+            document.getElementById('like-btn').classList.add('hidden');
+            document.getElementById('nope-btn').classList.add('hidden');
+            restartSwipesBtn.classList.remove('hidden');
+            return;
+        }
+        
+        // Show like/nope buttons, hide restart button
+        document.getElementById('like-btn').classList.remove('hidden');
+        document.getElementById('nope-btn').classList.remove('hidden');
+        restartSwipesBtn.classList.add('hidden');
+
+        const profile = profiles[currentProfileIndex];
+        const profileHTML = `
+            <img src="${profile.imageUrl}" alt="${profile.name}" class="card-image"
+                 onerror="this.onerror=null;this.src='https://placehold.co/400x600/EF4444/ffffff?text=Image+Load+Failed';" />
+            <div class="card-info">
+                <h3 class="text-3xl font-bold">${profile.name}, ${profile.age}</h3>
+                <p class="text-lg mt-1">${profile.bio}</p>
+            </div>
+            <div id="like-stamp" class="like-stamp">LIKE</div>
+            <div id="nope-stamp" class="nope-stamp">NOPE</div>
+        `;
+        currentCard.innerHTML = profileHTML;
+        currentCard.style.transform = 'none';
+        currentCard.style.boxShadow = '0 10px 20px rgba(0, 0, 0, 0.2)';
+
+        // Re-fetch stamp elements after re-rendering innerHTML (Crucial step)
+        likeStamp = document.getElementById('like-stamp');
+        nopeStamp = document.getElementById('nope-stamp');
+    }
+
+    window.handleSwipe = function(direction) {
+        if (profiles.length === 0 || currentProfileIndex >= profiles.length || isSwiping) {
+            return;
+        }
+
+        isSwiping = true;
+        const isLike = direction === 'like';
+        const stamp = isLike ? likeStamp : nopeStamp;
+
+        stamp.style.opacity = 1;
+
+        currentCard.style.transition = 'transform 0.5s ease-out';
+        const translateX = isLike ? '500px' : '-500px';
+        const rotateZ = isLike ? '15deg' : '-15deg';
+
+        currentCard.style.transform = `translateX(${translateX}) rotate(${rotateZ})`;
+        currentCard.style.opacity = 0;
+
+        setTimeout(() => {
+            currentProfileIndex++;
+            stamp.style.opacity = 0;
+            currentCard.style.transition = 'none';
+            currentCard.style.opacity = 1;
+            renderCurrentCard();
+            isSwiping = false;
+
+            if (isLike) {
+                // Alert uses the previous index because we already incremented it above
+                const matchedProfile = profiles[currentProfileIndex-1];
+                if (matchedProfile) {
+                    alertModal("IT'S A MATCH!", `You matched with ${matchedProfile.name}!`);
+                }
+            }
+
+        }, 500);
+    }
+    
+    // --- New Function to Reset Swipes ---
+    window.resetSwipes = function() {
+        currentProfileIndex = 0;
+        renderCurrentCard();
+        alertModal("Reset", "Swipes list restarted!");
+    }
+
+    // --- Touch Swiping (Core Logic) ---
+
+    let startX = 0;
+    let currentX = 0;
+
+    currentCard.addEventListener('pointerdown', (e) => {
+        if (profiles.length === 0 || currentProfileIndex >= profiles.length) return;
+        // Use clientX for both mouse and touch
+        startX = e.clientX || e.touches?.[0].clientX; 
+        currentCard.style.transition = 'none';
+        currentCard.setPointerCapture(e.pointerId);
+    });
+
+    currentCard.addEventListener('pointermove', (e) => {
+        if (startX === 0) return;
+        currentX = e.clientX || e.touches?.[0].clientX;
+        const diffX = currentX - startX;
+        const rotation = diffX / 30;
+
+        currentCard.style.transform = `translateX(${diffX}px) rotate(${rotation}deg)`;
+
+        const opacity = Math.min(Math.abs(diffX) / 100, 1);
+        if (diffX > 0) {
+            likeStamp.style.opacity = opacity;
+            nopeStamp.style.opacity = 0;
+        } else if (diffX < 0) {
+            nopeStamp.style.opacity = opacity;
+            likeStamp.style.opacity = 0;
+        }
+    });
+
+    currentCard.addEventListener('pointerup', () => {
+        if (startX === 0) return;
+        const diffX = currentX - startX;
+        startX = 0;
+
+        if (Math.abs(diffX) > 100) {
+            handleSwipe(diffX > 0 ? 'like' : 'nope');
+        } else {
+            currentCard.style.transition = 'transform 0.3s ease';
+            currentCard.style.transform = 'none';
+            likeStamp.style.opacity = 0;
+            nopeStamp.style.opacity = 0;
+        }
+    });
+
+    // --- Utility and Modal Functions (NO ALERT/CONFIRM) ---
+
+    function alertModal(title, message) {
+        const modal = document.createElement('div');
+        modal.className = 'fixed top-0 left-0 right-0 p-4 bg-pink-500 text-white text-center font-semibold shadow-2xl z-50 transition-transform duration-300 transform translate-y-0';
+        modal.innerHTML = `<strong>${title}:</strong> ${message}`;
+        document.body.appendChild(modal);
+        
+        setTimeout(() => {
+            modal.classList.add('translate-y-[-100%]');
+            modal.addEventListener('transitionend', () => modal.remove());
+        }, 3000);
+    }
+
+    function confirmModal(message) {
+        console.log(`Confirmation Mock: ${message} - Auto-confirming 'Yes'.`);
+        return true;
+    }
+
+    // --- Admin Panel Toggle ---
+
+    window.toggleAdmin = function() {
+        // Only allow toggling if the user is the configured admin
+        if (!isUserAdmin) {
+            alertModal("Access Denied", "This control panel is for Admin users only.");
+            return;
+        }
+        
+        const isSwipeViewVisible = !swipeView.classList.contains('hidden');
+        if (isSwipeViewVisible) {
+            swipeView.classList.add('hidden');
+            adminPanel.classList.remove('hidden');
+            document.getElementById('admin-toggle-btn').innerHTML = '<i data-lucide="zap" class="w-6 h-6"></i>';
+        } else {
+            adminPanel.classList.add('hidden');
+            swipeView.classList.remove('hidden');
+            document.getElementById('admin-toggle-btn').innerHTML = '<i data-lucide="settings" class="w-6 h-6"></i>';
+            // Reset index when coming back to swipe view (redundant now with the new button, but kept for safety)
+            currentProfileIndex = 0; 
+            renderCurrentCard();
+        }
+        lucide.createIcons();
+    }
+    
+    // Expose functions to the window for use in inline HTML handlers
+    window.deleteProfile = deleteProfile;
+    window.alertModal = alertModal;
+    window.confirmModal = confirmModal;
+
+    // --- Start App ---
+    initFirebase();
+</script>
+
+</body>
+</html>
